@@ -3,13 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>每日打針紀錄系統 (總支數・庫存・雲端同步)</title>
+  <title>每日打針紀錄系統 (12ml 排程・總支數・庫存・雲端同步)</title>
   <style>
     :root {
       --primary: #2563eb;
       --primary-light: #dbeafe;
       --danger: #dc2626;
       --success: #16a34a;
+      --warn: #d97706;
       --bg: #f8fafc;
       --card: #ffffff;
       --text: #1e293b;
@@ -58,6 +59,30 @@
     .btn-row { display: flex; gap: 6px; flex-wrap: wrap; }
     .btn-small { padding: 6px 10px; border-radius: 8px; border: 1px solid var(--primary); background: #fff; color: var(--primary); font-weight: 600; font-size: 0.8rem; cursor: pointer; }
     .btn-small.green { border-color: var(--success); color: var(--success); }
+    .btn-small.danger { border-color: var(--danger); color: var(--danger); }
+
+    .plan-header { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px; }
+    .plan-title { font-weight: 700; font-size: 0.95rem; }
+    .plan-status { font-size: 0.8rem; font-weight: 700; padding: 3px 8px; border-radius: 99px; background: #fef3c7; color: #92400e; }
+    .plan-status.exact { background: #dcfce7; color: #166534; }
+    .plan-status.over { background: #fee2e2; color: #991b1b; }
+    .plan-summary { font-size: 0.84rem; color: var(--muted); margin-bottom: 10px; line-height: 1.5; }
+    .plan-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+    .plan-add-chip {
+      padding: 7px 11px; border-radius: 8px; border: 1px solid var(--border); background: #f8fafc;
+      font-size: 0.88rem; font-weight: 700; color: var(--text); cursor: pointer;
+    }
+    .plan-add-chip:active { background: var(--primary-light); border-color: var(--primary); color: var(--primary); }
+    .plan-list { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow-y: auto; }
+    .plan-item {
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+      padding: 8px 10px; border-radius: 10px; border: 1px solid var(--border); background: #fff; font-size: 0.88rem;
+    }
+    .plan-item.done { background: #f8fafc; opacity: 0.65; }
+    .plan-tag { font-size: 0.72rem; padding: 2px 6px; border-radius: 6px; font-weight: 700; margin-left: 6px; }
+    .plan-tag.pending { background: #dbeafe; color: #1e40af; }
+    .plan-tag.done { background: #e2e8f0; color: #475569; }
+    .plan-item-btns { display: flex; gap: 6px; align-items: center; }
 
     label.field-label { display: block; font-size: 0.88rem; font-weight: 700; margin: 12px 0 6px; color: var(--text); }
     input[type="datetime-local"], input[type="number"], input[type="text"], input[type="url"] {
@@ -92,7 +117,7 @@
     .badge-site { background: #f1f5f9; padding: 2px 7px; border-radius: 6px; font-weight: 600; color: #334155; }
     .btn-del { background: none; border: none; color: #94a3b8; font-size: 0.85rem; cursor: pointer; padding: 6px; }
     .btn-del:hover { color: var(--danger); }
-    .empty { text-align: center; color: var(--muted); padding: 18px 0; font-size: 0.9rem; }
+    .empty { text-align: center; color: var(--muted); padding: 14px 0; font-size: 0.88rem; }
     details summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; color: var(--muted); }
     .settings-row { display: flex; gap: 8px; margin-top: 8px; }
   </style>
@@ -143,6 +168,30 @@
         <button class="btn-small" onclick="editStockExact()">改庫存數</button>
         <button class="btn-small" onclick="editTotalOpened()">改已開支數</button>
       </div>
+    </div>
+  </div>
+
+  <!-- 本支 12ml 預計劑量排程 -->
+  <div class="card">
+    <div class="plan-header">
+      <div class="plan-title">📋 第 <span id="planVialNo">1</span> 支預計劑量排程（湊滿 12 ml）</div>
+      <span class="plan-status" id="planStatusBadge">未排滿</span>
+    </div>
+    <div class="plan-summary" id="planSummaryText">
+      已排：<strong>0.00</strong> / 12.00 ml（還差 <strong>12.00</strong> ml 可湊滿 12 ml）
+    </div>
+    <div class="plan-chips">
+      <button class="plan-add-chip" onclick="addPlanItem(0.9)">＋ 0.9</button>
+      <button class="plan-add-chip" onclick="addPlanItem(1.2)">＋ 1.2</button>
+      <button class="plan-add-chip" onclick="addPlanItem(1.65)">＋ 1.65</button>
+      <button class="plan-add-chip" onclick="addPlanItem(1.8)">＋ 1.8</button>
+      <button class="plan-add-chip" onclick="addPlanItem(1.95)">＋ 1.95</button>
+      <button class="plan-add-chip" onclick="addPlanItem(2.1)">＋ 2.1</button>
+      <button class="plan-add-chip" onclick="addCustomPlanItem()">＋ 自訂</button>
+      <button class="btn-small danger" onclick="clearPlanItems()">清空排程</button>
+    </div>
+    <div class="plan-list" id="planList">
+      <div class="empty">點上方劑量按鈕，先把這支針預計要打的量排好（加總 12 ml）</div>
     </div>
   </div>
 
@@ -199,28 +248,39 @@
         <button class="btn-small" onclick="saveGasUrl()">儲存</button>
       </div>
       <div style="font-size:0.78rem; color:var(--muted); margin-top:6px;">
-        貼上部署完成的「網頁應用程式網址」後點儲存，即可與 Google 試算表同步。
+        已預設內建雲端網址；如需改用其他試算表網址，可在此重新輸入並按儲存。
       </div>
     </details>
   </div>
 
 <script>
-  const DEFAULT_GAS_URL = "";
+  const DEFAULT_GAS_URL = "https://script.google.com/macros/s/AKfycbx7WuRS2Gm6cvi8nQGwSvonisRmh5QW50ggNibB3CESX2vGUsOhFEaeIyvFnIpuz9-dSw/exec";
   const VIAL_CAPACITY = 12;
   const SITES = ["右手", "左手", "右腿", "左腿"];
   const STORAGE_KEY = "injection_tracker_zh_v1";
+  const PLAN_KEY = "injection_tracker_plan_v1";
   const URL_KEY = "injection_tracker_gas_url_zh";
 
-  let gasUrl = localStorage.getItem(URL_KEY) || DEFAULT_GAS_URL;
+  const savedUrl = localStorage.getItem(URL_KEY);
+  let gasUrl = savedUrl ? savedUrl : DEFAULT_GAS_URL;
+  if (!savedUrl && DEFAULT_GAS_URL) {
+    localStorage.setItem(URL_KEY, DEFAULT_GAS_URL);
+  }
+
   let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
     currentVialNo: 1,
     stockVials: 0,
     totalOpenedVials: 1,
     records: []
   };
+  let plan = JSON.parse(localStorage.getItem(PLAN_KEY)) || {
+    vialNo: state.currentVialNo || 1,
+    items: []
+  };
 
   let selectedSite = "";
   let selectedDose = null;
+  let activePlanItemId = null;
 
   function setBadge(text, cls) {
     const el = document.getElementById("syncBadge");
@@ -236,6 +296,118 @@
 
   function saveLocal() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  function savePlan() {
+    localStorage.setItem(PLAN_KEY, JSON.stringify(plan));
+  }
+
+  function ensurePlanMatchesVial() {
+    if (Number(plan.vialNo) !== Number(state.currentVialNo)) {
+      plan = { vialNo: state.currentVialNo, items: [] };
+      activePlanItemId = null;
+      savePlan();
+    }
+  }
+
+  function addPlanItem(doseVal) {
+    ensurePlanMatchesVial();
+    const val = Number(doseVal);
+    if (isNaN(val) || val <= 0) return;
+    plan.items.push({
+      id: "p_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+      dose: Number(val.toFixed(2)),
+      done: false
+    });
+    savePlan();
+    renderPlanUI();
+  }
+
+  function addCustomPlanItem() {
+    const input = prompt("請輸入預計要打的劑量 (ml)：", "1.5");
+    if (input === null) return;
+    const val = parseFloat(input);
+    if (isNaN(val) || val <= 0) return alert("請輸入大於 0 的數字");
+    addPlanItem(val);
+  }
+
+  function deletePlanItem(id) {
+    ensurePlanMatchesVial();
+    if (activePlanItemId === id) activePlanItemId = null;
+    plan.items = plan.items.filter(it => it.id !== id);
+    savePlan();
+    renderPlanUI();
+  }
+
+  function clearPlanItems() {
+    if (plan.items.length === 0) return;
+    if (!confirm("確定要清空目前這支針的預計劑量排程嗎？")) return;
+    plan.items = [];
+    activePlanItemId = null;
+    savePlan();
+    renderPlanUI();
+  }
+
+  function applyPlanDose(id) {
+    ensurePlanMatchesVial();
+    const target = plan.items.find(it => it.id === id);
+    if (!target) return;
+    activePlanItemId = target.id;
+    selectedDose = Number(target.dose);
+    document.querySelectorAll("#doseGroup .chip").forEach(c => {
+      c.classList.toggle("active", parseFloat(c.dataset.dose) === selectedDose);
+    });
+    const matchedPreset = Array.from(document.querySelectorAll("#doseGroup .chip")).some(
+      c => parseFloat(c.dataset.dose) === selectedDose
+    );
+    document.getElementById("customDose").value = matchedPreset ? "" : selectedDose;
+    renderPlanUI();
+    document.getElementById("doseGroup").scrollIntoView({ behavior: "smooth", block: "center" });
+  }
+
+  function renderPlanUI() {
+    ensurePlanMatchesVial();
+    document.getElementById("planVialNo").textContent = state.currentVialNo;
+
+    const plannedSum = Number(
+      plan.items.reduce((sum, it) => sum + (Number(it.dose) || 0), 0).toFixed(2)
+    );
+    const diff = Number((VIAL_CAPACITY - plannedSum).toFixed(2));
+    const badge = document.getElementById("planStatusBadge");
+    const summaryEl = document.getElementById("planSummaryText");
+
+    if (Math.abs(diff) < 0.001) {
+      badge.textContent = "剛好 12 ml ✓";
+      badge.className = "plan-status exact";
+      summaryEl.innerHTML = `已排：<strong>${plannedSum.toFixed(2)}</strong> / 12.00 ml（已剛好湊滿 12 ml）`;
+    } else if (diff > 0) {
+      badge.textContent = `還差 ${diff.toFixed(2)} ml`;
+      badge.className = "plan-status";
+      summaryEl.innerHTML = `已排：<strong>${plannedSum.toFixed(2)}</strong> / 12.00 ml（還差 <strong>${diff.toFixed(2)}</strong> ml 可湊滿 12 ml）`;
+    } else {
+      badge.textContent = `超出 ${Math.abs(diff).toFixed(2)} ml`;
+      badge.className = "plan-status over";
+      summaryEl.innerHTML = `已排：<strong>${plannedSum.toFixed(2)}</strong> / 12.00 ml（已超過 <strong>${Math.abs(diff).toFixed(2)}</strong> ml，請調整）`;
+    }
+
+    const listEl = document.getElementById("planList");
+    if (plan.items.length === 0) {
+      listEl.innerHTML = `<div class="empty">點上方劑量按鈕，先把這支針預計要打的量排好（加總 12 ml）</div>`;
+      return;
+    }
+
+    listEl.innerHTML = plan.items.map((it, idx) => `
+      <div class="plan-item ${it.done ? "done" : ""}">
+        <div>
+          <span>第 ${idx + 1} 筆：<strong>${Number(it.dose).toFixed(2)} ml</strong></span>
+          <span class="plan-tag ${it.done ? "done" : "pending"}">${it.done ? "已施打" : "待施打"}</span>
+        </div>
+        <div class="plan-item-btns">
+          ${!it.done ? `<button class="btn-small ${activePlanItemId === it.id ? "green" : ""}" onclick="applyPlanDose('${it.id}')">${activePlanItemId === it.id ? "已選取" : "套用"}</button>` : ""}
+          <button class="btn-del" onclick="deletePlanItem('${it.id}')">✕</button>
+        </div>
+      </div>
+    `).join("");
   }
 
   async function syncMetaToCloud() {
@@ -261,9 +433,10 @@
 
   function saveGasUrl() {
     const val = document.getElementById("gasUrlInput").value.trim();
-    gasUrl = val;
-    localStorage.setItem(URL_KEY, val);
-    if (val) {
+    gasUrl = val || DEFAULT_GAS_URL;
+    localStorage.setItem(URL_KEY, gasUrl);
+    document.getElementById("gasUrlInput").value = gasUrl;
+    if (gasUrl) {
       syncFromCloud(true);
     } else {
       setBadge("未設定雲端", "");
@@ -311,6 +484,8 @@
     stockEl.classList.toggle("green", state.stockVials > 0);
     document.getElementById("grandTotalMlText").textContent = grandTotalMl.toFixed(2) + " ml";
     document.getElementById("totalMlText").textContent = totalAvailableMl.toFixed(2);
+
+    renderPlanUI();
 
     const suggest = getNextSuggestedSite();
     document.querySelectorAll("#siteGroup .chip").forEach(el => {
@@ -383,16 +558,20 @@
   }
 
   function selectDose(el) {
+    activePlanItemId = null;
     document.querySelectorAll("#doseGroup .chip").forEach(c => c.classList.remove("active"));
     el.classList.add("active");
     selectedDose = parseFloat(el.dataset.dose);
     document.getElementById("customDose").value = "";
+    renderPlanUI();
   }
 
   function clearDoseChips() {
+    activePlanItemId = null;
     document.querySelectorAll("#doseGroup .chip").forEach(c => c.classList.remove("active"));
     const val = parseFloat(document.getElementById("customDose").value);
     selectedDose = isNaN(val) ? null : val;
+    renderPlanUI();
   }
 
   async function saveRecord() {
@@ -422,6 +601,22 @@
     const btn = document.getElementById("submitBtn");
     btn.disabled = true;
     btn.textContent = "儲存中…";
+
+    ensurePlanMatchesVial();
+    if (activePlanItemId) {
+      const matched = plan.items.find(it => it.id === activePlanItemId);
+      if (matched) matched.done = true;
+      activePlanItemId = null;
+      savePlan();
+    } else {
+      const firstPending = plan.items.find(
+        it => !it.done && Math.abs(Number(it.dose) - Number(selectedDose)) < 0.001
+      );
+      if (firstPending) {
+        firstPending.done = true;
+        savePlan();
+      }
+    }
 
     state.records.unshift(newRecord);
     state.records.sort((a, b) => (a.datetime < b.datetime ? 1 : -1));
@@ -468,6 +663,9 @@
       state.currentVialNo = nextVial;
     }
     state.totalOpenedVials = Math.max(state.totalOpenedVials || 1, state.currentVialNo);
+    plan = { vialNo: state.currentVialNo, items: [] };
+    activePlanItemId = null;
+    savePlan();
     saveLocal();
     renderUI();
     await syncMetaToCloud();
@@ -553,7 +751,6 @@
     URL.revokeObjectURL(url);
   }
 
-  // 每次回到前景或重新打開頁面時，自動從雲端拉取最新資料
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible" && gasUrl) {
       syncFromCloud(false);
